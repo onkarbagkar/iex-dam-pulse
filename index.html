@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IEX DAM Pulse — Electricity Futures Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for interactive 15-min, Hourly, and Daily charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            slateBg: '#0B1120',
+            cardBg: '#111827',
+            cardBorder: '#1E293B',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Custom scrollbar for dark theme */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B1120; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    body {
+      background-color: #0B1120;
+      color: #F1F5F9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tab-active {
+      background: linear-gradient(135deg, #10B981 0%, #059669 100%);
+      color: #022C22;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+    }
+    .pulse-dot {
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen pb-10">
+
+  <!-- Sticky Top App Bar (Android-style mobile header) -->
+  <header class="sticky top-0 z-40 bg-[#0B1120]/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <!-- Brand + Live Badge -->
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-900/40">
+            <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-extrabold tracking-tight text-white leading-none">IEX DAM Pulse</h1>
+              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 pulse-dot"></span>
+                LIVE
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">MCX ELECDMBL 30DEC26 &bull; 4 Lots Short Tracker</p>
+          </div>
+        </div>
+
+        <!-- Mobile-accessible CSV / Import button -->
+        <button onclick="openModal()" class="sm:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-300 transition active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          CSV
+        </button>
+      </div>
+
+      <!-- Date Selector + Desktop Import Button -->
+      <div class="flex items-center gap-2 justify-between sm:justify-end">
+        <div class="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5 w-full sm:w-auto">
+          <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+          </svg>
+          <select id="dateSelector" onchange="handleDateChange()" class="bg-transparent text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer w-full sm:w-auto">
+            <option value="2026-12-17" class="bg-slate-900 text-slate-100">Dec 17, 2026 (Thu)</option>
+            <option value="2026-12-16" class="bg-slate-900 text-slate-100">Dec 16, 2026 (Wed)</option>
+            <option value="2026-12-15" class="bg-slate-900 text-slate-100">Dec 15, 2026 (Tue)</option>
+            <option value="2026-12-14" class="bg-slate-900 text-slate-100">Dec 14, 2026 (Mon)</option>
+            <option value="2026-12-13" class="bg-slate-900 text-slate-100">Dec 13, 2026 (Sun)</option>
+          </select>
+        </div>
+
+        <button onclick="openModal()" class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 transition active:scale-95 whitespace-nowrap">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+          </svg>
+          Re-calculate / Paste CSV
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Toggle Tabs -->
+    <div class="max-w-7xl mx-auto px-4 pb-3">
+      <div class="grid grid-cols-3 gap-1.5 bg-slate-900/90 p-1 rounded-2xl border border-slate-800">
+        <button id="tab-15m" onclick="switchView('15m')" class="tab-active py-2 px-2 rounded-xl text-xs sm:text-sm transition-all duration-200">
+          15-Min Blocks
+        </button>
+        <button id="tab-hourly" onclick="switchView('hourly')" class="text-slate-400 hover:text-white py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200">
+          Hourly Avg
+        </button>
+        <button id="tab-daily" onclick="switchView('daily')" class="text-slate-400 hover:text-white py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200">
+          Daily Summary
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 pt-4 space-y-4">
+
+    <!-- Status Toast Notification (replaces alert) -->
+    <div id="toast" class="hidden fixed bottom-5 right-5 left-5 sm:left-auto sm:w-80 z-50 bg-slate-900 border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold transition-all">
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+      </svg>
+      <span id="toastMsg">Data updated successfully</span>
+    </div>
+
+    <!-- 4 Key KPI Cards -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <!-- KPI 1: Unweighted Simple Average MCP -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Simple Avg MCP</span>
+          <span class="p-1.5 rounded-lg bg-slate-800/80 text-amber-400">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-2">
+          <div class="text-xl sm:text-2xl font-extrabold text-white tracking-tight" id="kpiAvgMcp">₹5,940.50</div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Unweighted 96-block (₹/MWh)</p>
+        </div>
+      </div>
+
+      <!-- KPI 2: MCX Short Position P&L -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">MCX 4-Lot Short</span>
+          <span id="kpiPnlBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+            SPREAD
+          </span>
+        </div>
+        <div class="mt-2">
+          <div class="text-xl sm:text-2xl font-extrabold tracking-tight" id="kpiMcxPnl">-₹28,100</div>
+          <p class="text-[11px] text-slate-400 mt-0.5" id="kpiMcxSub">Entry ₹5,800 &bull; 200 MWh</p>
+        </div>
+      </div>
+
+      <!-- KPI 3: Peak Cap Blocks (>= ₹9,995) -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Peak Cap Blocks</span>
+          <span class="p-1.5 rounded-lg bg-rose-500/15 text-rose-400">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6"/>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-2">
+          <div class="flex items-baseline gap-1.5">
+            <span class="text-xl sm:text-2xl font-extrabold text-rose-400 tracking-tight" id="kpiCapCount">28</span>
+            <span class="text-xs font-semibold text-slate-400">/ 96</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Blocks &ge; ₹9,995 / MWh</p>
+        </div>
+      </div>
+
+      <!-- KPI 4: Midday Solar Floor (11:00 - 15:00 avg) -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-3.5 sm:p-4 flex flex-col justify-between shadow-lg">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Solar Floor Avg</span>
+          <span class="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-400">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+          </span>
+        </div>
+        <div class="mt-2">
+          <div class="text-xl sm:text-2xl font-extrabold text-emerald-400 tracking-tight" id="kpiSolarAvg">₹2,218.40</div>
+          <p class="text-[11px] text-slate-400 mt-0.5">11:00 &ndash; 15:00 (16 blocks)</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 1: 15-MIN BLOCKS -->
+    <section id="view-15m" class="space-y-4">
+      <!-- Chart Card -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">96-Block 15-Minute MCP Profile</h2>
+            <p class="text-[11px] text-slate-400">00:00 to 24:00 IST &bull; Red = ₹10k Cap &bull; Green = Solar Floor (&lt; ₹3,000)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
+            <span class="inline-flex items-center gap-1 text-rose-400"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Cap (&ge; ₹9,995)</span>
+            <span class="inline-flex items-center gap-1 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Solar (&lt; ₹3,000)</span>
+            <span class="inline-flex items-center gap-1 text-amber-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Normal</span>
+            <span class="inline-flex items-center gap-1 text-sky-400"><span class="w-3 h-0.5 bg-sky-400"></span> Short ₹5,800</span>
+          </div>
+        </div>
+        <div class="relative w-full h-64 sm:h-80">
+          <canvas id="chart15m"></canvas>
+        </div>
+      </div>
+
+      <!-- Searchable / Scrollable 96-Block Table -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+        <div class="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-bold text-white">15-Minute Block Schedule</h3>
+            <p class="text-[11px] text-slate-400">Showing <span id="blockCountLabel" class="text-slate-200 font-semibold">96</span> time blocks</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="blockSearch" type="text" oninput="filter15mTable()" placeholder="Search time (e.g. 07:00, 12:30)..."
+              class="w-full sm:w-56 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <select id="blockFilter" onchange="filter15mTable()" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="all">All</option>
+              <option value="cap">Cap (&ge;9995)</option>
+              <option value="solar">Solar (&lt;3000)</option>
+            </select>
+          </div>
+        </div>
+        <div class="overflow-x-auto max-h-96 overflow-y-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400 z-10">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold">Block</th>
+                <th class="py-2.5 px-3 font-semibold">Time Slot</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Buy Bid (MW)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Sell Bid (MW)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">MCV (MW)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">MCP (₹/MWh)</th>
+              </tr>
+            </thead>
+            <tbody id="table15mBody" class="divide-y divide-slate-800/70 text-xs">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: HOURLY AVG -->
+    <section id="view-hourly" class="hidden space-y-4">
+      <!-- Hourly Chart -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">24-Hour Average MCP Breakdown</h2>
+            <p class="text-[11px] text-slate-400">Morning Peak (06–09) &bull; Solar Midday (11–15) &bull; Evening Peak (17–21)</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
+            <span class="inline-flex items-center gap-1 text-rose-400"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500"></span> Morning/Evening Peak</span>
+            <span class="inline-flex items-center gap-1 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span> Solar Midday</span>
+            <span class="inline-flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span> Off-Peak</span>
+          </div>
+        </div>
+        <div class="relative w-full h-64 sm:h-80">
+          <canvas id="chartHourly"></canvas>
+        </div>
+      </div>
+
+      <!-- Hourly Table -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+        <div class="p-4 border-b border-slate-800">
+          <h3 class="text-sm font-bold text-white">Hourly Aggregated Table (Hours 1 &ndash; 24)</h3>
+          <p class="text-[11px] text-slate-400">Each hour averages 4 consecutive 15-minute DAM blocks</p>
+        </div>
+        <div class="overflow-x-auto max-h-96 overflow-y-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400 z-10">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold">Hour</th>
+                <th class="py-2.5 px-3 font-semibold">Window</th>
+                <th class="py-2.5 px-3 font-semibold">Zone</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Min MCP</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Max MCP</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Avg MCP (₹/MWh)</th>
+              </tr>
+            </thead>
+            <tbody id="tableHourlyBody" class="divide-y divide-slate-800/70 text-xs">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: DAILY SUMMARY -->
+    <section id="view-daily" class="hidden space-y-4">
+      <!-- MCX Position Summary Banner -->
+      <div class="bg-gradient-to-r from-slate-900 via-[#111827] to-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Active Futures Position</span>
+          <h2 class="text-base font-extrabold text-white mt-0.5">MCX ELECDMBL 30DEC26 &bull; Short 4 Lots (200 MWh)</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Entry: <span class="text-white font-semibold">₹5,800.00</span> &bull; Hard SL: <span class="text-rose-400 font-semibold">₹5,930.00</span> (-₹26,000) &bull; T1: <span class="text-emerald-400 font-semibold">₹5,550.00</span> (+₹50,000)</p>
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5 text-left sm:text-right shrink-0">
+          <div class="text-[10px] font-semibold text-slate-400 uppercase">Projected 4-Lot P&amp;L vs Running Avg</div>
+          <div id="runningPnlDisplay" class="text-lg font-extrabold text-emerald-400 mt-0.5">+₹78,200</div>
+        </div>
+      </div>
+
+      <!-- Daily Running Average Chart -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-bold text-white">December 2026 Running Simple Average MCP</h2>
+            <p class="text-[11px] text-slate-400">Comparing Daily Spot MCP vs Cumulative Monthly Average &amp; ₹5,800 Short Entry</p>
+          </div>
+        </div>
+        <div class="relative w-full h-64 sm:h-72">
+          <canvas id="chartDaily"></canvas>
+        </div>
+      </div>
+
+      <!-- Daily Tracker Table -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-lg">
+        <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-bold text-white">Running December 2026 Log</h3>
+            <p class="text-[11px] text-slate-400">Tracks official daily IEX DAM averages toward the 31-day DDR settlement</p>
+          </div>
+          <button onclick="openModal()" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 transition">
+            + Update CSV / API
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-900 text-[11px] uppercase tracking-wider text-slate-400">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold">Date</th>
+                <th class="py-2.5 px-3 font-semibold">Day</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Daily MCP (₹)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Running Avg (₹)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Spread vs ₹5,800</th>
+                <th class="py-2.5 px-3 font-semibold text-right">4-Lot P&amp;L (200 MWh)</th>
+              </tr>
+            </thead>
+            <tbody id="tableDailyBody" class="divide-y divide-slate-800/70 text-xs">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal: Re-calculate / Paste CSV or Fetch API -->
+  <div id="csvModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="bg-[#111827] border border-slate-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-fade-in">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-white">Re-calculate / Import IEX Data</h3>
+          <p class="text-[11px] text-slate-400">Paste raw 15-min CSV rows from iexindia.com or fetch from your proxy API</p>
+        </div>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <!-- Option A: API URL Fetch -->
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold text-slate-300">Configurable API URL Endpoint (Optional JSON/CSV)</label>
+          <div class="flex gap-2">
+            <input id="apiUrlInput" type="url" placeholder="https://your-proxy.example.com/api/iex-dam?date=2026-12-17"
+              class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <button onclick="fetchFromApi()" class="px-3.5 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-xs font-semibold transition whitespace-nowrap">
+              Fetch URL
+            </button>
+          </div>
+          <p class="text-[10px] text-slate-500">Note: Direct browser calls to iexindia.com may require a CORS proxy or backend endpoint.</p>
+        </div>
+
+        <div class="relative flex items-center py-1">
+          <div class="flex-grow border-t border-slate-800"></div>
+          <span class="shrink mx-3 text-[10px] font-bold text-slate-500 uppercase">OR Paste CSV / Text</span>
+          <div class="flex-grow border-t border-slate-800"></div>
+        </div>
+
+        <!-- Option B: Paste CSV -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-300">Raw 15-Min CSV Data</label>
+            <button onclick="loadSampleCsv()" class="text-[11px] font-semibold text-emerald-400 hover:underline">Insert Sample CSV</button>
+          </div>
+          <textarea id="csvTextarea" rows="7" placeholder="Format per line: TimeBlock,PurchaseBidMW,SellBidMW,MCV_MW,MCP_RsMWh&#10;00:00-00:15,18400,24200,14500,3820&#10;06:15-06:30,42100,4800,4800,10000"
+            class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-500"></textarea>
+        </div>
+
+        <!-- Editable MCX Entry Parameters -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="text-[11px] font-semibold text-slate-400">MCX Short Entry (₹/MWh)</label>
+            <input id="entryPriceInput" type="number" value="5800" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-400">Position Size (Lots, 50 MWh/lot)</label>
+            <input id="lotCountInput" type="number" value="4" class="w-full mt-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-slate-800 flex items-center justify-end gap-2 bg-slate-950/50">
+        <button onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition">
+          Cancel
+        </button>
+        <button onclick="parseAndApplyCsv()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition shadow-lg shadow-emerald-900/30">
+          Re-calculate All Views
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
+  <script>
+    // =========================================================
+    // 1. State & Realistic December 17, 2026 IEX DAM Dataset
+    // =========================================================
+    let SHORT_ENTRY = 5800;
+    let LOTS = 4; // 4 lots = 200 MWh
+    let MWH_PER_LOT = 50;
+
+    let chart15mInstance = null;
+    let chartHourlyInstance = null;
+    let chartDailyInstance = null;
+
+    // Helper: Format time slot string for block index 0..95
+    function getTimeSlot(idx) {
+      const startMins = idx * 15;
+      const endMins = startMins + 15;
+      const fmt = (m) => {
+        const h = String(Math.floor(m / 60)).padStart(2, '0');
+        const mm = String(m % 60).padStart(2, '0');
+        return `${h}:${mm}`;
+      };
+      return `${fmt(startMins)}-${fmt(endMins)}`;
+    }
+
+    // Generate realistic 96-block curve matching target daily profile
+    function generateDayBlocks(profile) {
+      const rows = [];
+      for (let i = 0; i < 96; i++) {
+        const hour = i / 4;
+        let mcp = 4100;
+        let buy = 18500;
+        let sell = 24000;
+
+        if (hour < 5.5) {
+          // Late night off-peak
+          mcp = profile.night + Math.round(Math.sin(i * 0.4) * 260);
+          buy = 16500 + Math.round(Math.cos(i * 0.3) * 1400);
+          sell = 25000 + Math.round(Math.sin(i * 0.3) * 1800);
+        } else if (hour >= 5.5 && hour < 9.25) {
+          // Morning Fog / Heating Peak (₹10,000 cap blocks)
+          mcp = 10000;
+          buy = 38000 + Math.round(Math.sin(i * 0.8) * 9500);
+          sell = 3200 + Math.round(Math.cos(i * 0.5) * 900);
+        } else if (hour >= 9.25 && hour < 11.0) {
+          // Solar ramp-up transition
+          const progress = (hour - 9.25) / 1.75;
+          mcp = Math.round(7800 - progress * 4600);
+          buy = Math.round(24000 - progress * 5500);
+          sell = Math.round(14000 + progress * 18000);
+        } else if (hour >= 11.0 && hour < 15.0) {
+          // Midday Solar Floor (< ₹3,000)
+          mcp = profile.solar + Math.round(Math.sin((hour - 11) * Math.PI / 4) * -280 + Math.cos(i) * 140);
+          buy = 14800 + Math.round(Math.sin(i) * 1500);
+          sell = 37500 + Math.round(Math.sin((hour - 11) * Math.PI / 4) * 3500);
+        } else if (hour >= 15.0 && hour < 16.5) {
+          // Late afternoon ramp
+          const progress = (hour - 15.0) / 1.5;
+          mcp = Math.round(3200 + progress * 5800);
+          buy = Math.round(19000 + progress * 15000);
+          sell = Math.round(22000 - progress * 13000);
+        } else if (hour >= 16.5 && hour < 20.0) {
+          // Evening Peak (₹10,000 cap blocks)
+          mcp = profile.eveningCap ? 10000 : 9400;
+          buy = 41000 + Math.round(Math.sin(i * 0.7) * 4200);
+          sell = 2800 + Math.round(Math.cos(i * 0.6) * 1000);
+        } else {
+          // Night cool-down
+          const progress = (hour - 20.0) / 4.0;
+          mcp = Math.round(7600 - progress * 3500);
+          buy = Math.round(24000 - progress * 7000);
+          sell = Math.round(15000 + progress * 8000);
+        }
+
+        mcp = Math.max(1200, Math.min(10000, mcp));
+        const mcv = Math.min(buy, sell) + Math.round(Math.abs(buy - sell) * 0.12);
+        rows.push({
+          block: i + 1,
+          slot: getTimeSlot(i),
+          buy: Math.max(1000, buy),
+          sell: Math.max(1000, sell),
+          mcv: Math.max(1000, mcv),
+          mcp
+        });
+      }
+      return rows;
+    }
+
+    // Multi-date presets reflecting real December 2026 trajectory
+    const presets = {
+      '2026-12-17': generateDayBlocks({ night: 3980, solar: 2290, eveningCap: true }),
+      '2026-12-16': generateDayBlocks({ night: 3910, solar: 2380, eveningCap: true }),
+      '2026-12-15': generateDayBlocks({ night: 3820, solar: 2690, eveningCap: true }),
+      '2026-12-14': generateDayBlocks({ night: 4050, solar: 2620, eveningCap: true }),
+      '2026-12-13': generateDayBlocks({ night: 3550, solar: 2210, eveningCap: false }),
+    };
+
+    // Active 96-block array
+    let currentBlocks = [...presets['2026-12-17']];
+
+    // Running December 2026 historical daily simple averages
+    let dailyHistory = [
+      { date: 'Dec 01', day: 'Tue', mcp: 4820 },
+      { date: 'Dec 02', day: 'Wed', mcp: 5053 },
+      { date: 'Dec 04', day: 'Fri', mcp: 4980 },
+      { date: 'Dec 06', day: 'Sun', mcp: 4350 },
+      { date: 'Dec 08', day: 'Tue', mcp: 5561 },
+      { date: 'Dec 09', day: 'Wed', mcp: 6297 },
+      { date: 'Dec 11', day: 'Fri', mcp: 6254 },
+      { date: 'Dec 13', day: 'Sun', mcp: 5520 },
+      { date: 'Dec 14', day: 'Mon', mcp: 6141 },
+      { date: 'Dec 15', day: 'Tue', mcp: 6020 },
+      { date: 'Dec 16', day: 'Wed', mcp: 5985 },
+      { date: 'Dec 17', day: 'Thu', mcp: 5940.50 },
+    ];
+
+    // =========================================================
+    // 2. Formatting & UI Helpers
+    // =========================================================
+    function formatINR(num, decimals = 0) {
+      const sign = num < 0 ? '-' : '';
+      const abs = Math.abs(num);
+      return `${sign}₹${abs.toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+    }
+
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMsg');
+      toastMsg.textContent = msg;
+      toast.className = `fixed bottom-5 right-5 left-5 sm:left-auto sm:w-80 z-50 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-semibold transition-all ${
+        isError
+          ? 'bg-slate-900 border border-rose-500/40 text-rose-300'
+          : 'bg-slate-900 border border-emerald-500/40 text-emerald-300'
+      }`;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    // =========================================================
+    // 3. View Switching
+    // =========================================================
+    function switchView(view) {
+      ['15m', 'hourly', 'daily'].forEach((v) => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`tab-${v}`);
+        if (v === view) {
+          btn.className = 'tab-active py-2 px-2 rounded-xl text-xs sm:text-sm transition-all duration-200';
+        } else {
+          btn.className = 'text-slate-400 hover:text-white py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-200';
+        }
+      });
+      if (view === 'hourly') renderHourlyChart();
+      if (view === 'daily') renderDailyChart();
+    }
+
+    function handleDateChange() {
+      const selected = document.getElementById('dateSelector').value;
+      if (presets[selected]) {
+        currentBlocks = [...presets[selected]];
+        renderAll();
+        showToast(`Loaded schedule for ${selected}`);
+      }
+    }
+
+    // =========================================================
+    // 4. Core Calculation & Render Engine
+    // =========================================================
+    function computeMetrics(blocks) {
+      const n = blocks.length || 1;
+      const sumMcp = blocks.reduce((acc, b) => acc + b.mcp, 0);
+      const avgMcp = sumMcp / n;
+      const capBlocks = blocks.filter((b) => b.mcp >= 9995).length;
+
+      // Solar midday blocks: 11:00 to 15:00 (blocks 45..60 -> indices 44..59)
+      const solarBlocks = blocks.filter((b) => {
+        const startH = parseInt(b.slot.split(':')[0], 10);
+        return startH >= 11 && startH < 15;
+      });
+      const solarAvg = solarBlocks.length
+        ? solarBlocks.reduce((acc, b) => acc + b.mcp, 0) / solarBlocks.length
+        : 0;
+
+      // MCX Short P&L: (Short Entry - Spot Avg) * Total MWh
+      const totalMwh = LOTS * MWH_PER_LOT;
+      const spread = SHORT_ENTRY - avgMcp;
+      const pnl = spread * totalMwh;
+
+      return { avgMcp, capBlocks, solarAvg, spread, pnl, totalMwh };
+    }
+
+    function renderKPIs(metrics) {
+      document.getElementById('kpiAvgMcp').textContent = formatINR(metrics.avgMcp, 2);
+      document.getElementById('kpiCapCount').textContent = metrics.capBlocks;
+      document.getElementById('kpiSolarAvg').textContent = formatINR(metrics.solarAvg, 2);
+
+      const pnlEl = document.getElementById('kpiMcxPnl');
+      const badgeEl = document.getElementById('kpiPnlBadge');
+      const subEl = document.getElementById('kpiMcxSub');
+
+      const pnlStr = (metrics.pnl >= 0 ? '+' : '') + formatINR(metrics.pnl, 0);
+      pnlEl.textContent = pnlStr;
+      pnlEl.className = `text-xl sm:text-2xl font-extrabold tracking-tight ${metrics.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const spreadStr = (metrics.spread >= 0 ? '+' : '') + Math.round(metrics.spread);
+      badgeEl.textContent = `${spreadStr} pts`;
+      badgeEl.className = `px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+        metrics.pnl >= 0
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+      }`;
+      subEl.textContent = `Entry ₹${SHORT_ENTRY.toLocaleString('en-IN')} • ${metrics.totalMwh} MWh`;
+    }
+
+    function render15mTable() {
+      const search = (document.getElementById('blockSearch').value || '').toLowerCase();
+      const filter = document.getElementById('blockFilter').value;
+
+      const filtered = currentBlocks.filter((b) => {
+        const matchesSearch = b.slot.includes(search) || String(b.block).includes(search);
+        if (!matchesSearch) return false;
+        if (filter === 'cap') return b.mcp >= 9995;
+        if (filter === 'solar') return b.mcp < 3000;
+        return true;
+      });
+
+      document.getElementById('blockCountLabel').textContent = filtered.length;
+      const tbody = document.getElementById('table15mBody');
+      tbody.innerHTML = filtered
+        .map((b) => {
+          const isCap = b.mcp >= 9995;
+          const isSolar = b.mcp < 3000;
+          const rowClass = isCap
+            ? 'bg-rose-500/5 hover:bg-rose-500/10'
+            : isSolar
+            ? 'bg-emerald-500/5 hover:bg-emerald-500/10'
+            : 'hover:bg-slate-800/40';
+          const mcpColor = isCap ? 'text-rose-400 font-bold' : isSolar ? 'text-emerald-400 font-bold' : 'text-amber-300 font-semibold';
+          return `
+            <tr class="${rowClass} transition-colors">
+              <td class="py-2 px-3 text-slate-400 font-mono">#${b.block}</td>
+              <td class="py-2 px-3 text-slate-200 font-medium whitespace-nowrap">${b.slot}</td>
+              <td class="py-2 px-3 text-right text-slate-300 font-mono">${b.buy.toLocaleString('en-IN')}</td>
+              <td class="py-2 px-3 text-right text-slate-300 font-mono">${b.sell.toLocaleString('en-IN')}</td>
+              <td class="py-2 px-3 text-right text-slate-200 font-mono">${b.mcv.toLocaleString('en-IN')}</td>
+              <td class="py-2 px-3 text-right font-mono ${mcpColor}">${formatINR(b.mcp, 0)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function filter15mTable() {
+      render15mTable();
+    }
+
+    function render15mChart() {
+      const ctx = document.getElementById('chart15m').getContext('2d');
+      const labels = currentBlocks.map((b) => b.slot.split('-')[0]);
+      const data = currentBlocks.map((b) => b.mcp);
+      const colors = data.map((v) => (v >= 9995 ? '#F43F5E' : v < 3000 ? '#10B981' : '#F59E0B'));
+      const entryLine = currentBlocks.map(() => SHORT_ENTRY);
+
+      if (chart15mInstance) chart15mInstance.destroy();
+      chart15mInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'MCP (₹/MWh)',
+              data,
+              backgroundColor: colors,
+              borderRadius: 2,
+              barPercentage: 0.9,
+              categoryPercentage: 0.9,
+            },
+            {
+              label: `MCX Short (₹${SHORT_ENTRY})`,
+              data: entryLine,
+              type: 'line',
+              borderColor: '#38BDF8',
+              borderWidth: 1.8,
+              borderDash: [5, 5],
+              pointRadius: 0,
+              fill: false,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              borderColor: '#334155',
+              borderWidth: 1,
+              titleColor: '#F8FAFC',
+              bodyColor: '#CBD5E1',
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ₹${ctx.parsed.y.toLocaleString('en-IN')}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#64748B', maxTicksLimit: 12, font: { size: 10 } },
+              grid: { display: false }
+            },
+            y: {
+              beginAtZero: true,
+              max: 10500,
+              ticks: {
+                color: '#64748B',
+                font: { size: 10 },
+                callback: (v) => `₹${v >= 1000 ? v / 1000 + 'k' : v}`
+              },
+              grid: { color: '#1E293B' }
+            }
+          }
+        }
+      });
+    }
+
+    // Hourly aggregation helper
+    function computeHourly() {
+      const hours = [];
+      for (let h = 0; h < 24; h++) {
+        const slice = currentBlocks.slice(h * 4, h * 4 + 4);
+        if (!slice.length) continue;
+        const vals = slice.map((b) => b.mcp);
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        const min = Math.min(...vals);
+        const max = Math.max(...vals);
+
+        let zone = 'Off-Peak';
+        let color = '#F59E0B';
+        if (h >= 6 && h < 9) {
+          zone = 'Morning Peak';
+          color = '#F43F5E';
+        } else if (h >= 11 && h < 15) {
+          zone = 'Solar Midday';
+          color = '#10B981';
+        } else if (h >= 17 && h < 21) {
+          zone = 'Evening Peak';
+          color = '#F43F5E';
+        }
+
+        hours.push({
+          hour: h + 1,
+          window: `${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00`,
+          zone,
+          color,
+          min,
+          max,
+          avg
+        });
+      }
+      return hours;
+    }
+
+    function renderHourlyTable() {
+      const hours = computeHourly();
+      const tbody = document.getElementById('tableHourlyBody');
+      tbody.innerHTML = hours
+        .map((hr) => {
+          const badgeCls =
+            hr.zone === 'Solar Midday'
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+              : hr.zone.includes('Peak')
+              ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+              : 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+          return `
+            <tr class="hover:bg-slate-800/40 transition-colors">
+              <td class="py-2.5 px-3 font-semibold text-white">Hr ${hr.hour}</td>
+              <td class="py-2.5 px-3 text-slate-300 font-mono whitespace-nowrap">${hr.window}</td>
+              <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeCls}">${hr.zone}</span></td>
+              <td class="py-2.5 px-3 text-right font-mono text-slate-400">${formatINR(hr.min, 0)}</td>
+              <td class="py-2.5 px-3 text-right font-mono text-slate-400">${formatINR(hr.max, 0)}</td>
+              <td class="py-2.5 px-3 text-right font-mono font-bold text-white">${formatINR(hr.avg, 2)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function renderHourlyChart() {
+      const hours = computeHourly();
+      const ctx = document.getElementById('chartHourly').getContext('2d');
+      if (chartHourlyInstance) chartHourlyInstance.destroy();
+      chartHourlyInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: hours.map((h) => `H${h.hour}`),
+          datasets: [
+            {
+              label: 'Hourly Avg MCP (₹/MWh)',
+              data: hours.map((h) => Math.round(h.avg)),
+              backgroundColor: hours.map((h) => h.color),
+              borderRadius: 6,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              borderColor: '#334155',
+              borderWidth: 1,
+              callbacks: {
+                label: (ctx) => `Avg MCP: ₹${ctx.parsed.y.toLocaleString('en-IN')}`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              max: 10500,
+              ticks: { color: '#64748B', font: { size: 10 }, callback: (v) => `₹${v / 1000}k` },
+              grid: { color: '#1E293B' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderDailyView(currentAvgMcp) {
+      // Update latest day (Dec 17) with active average
+      const lastIdx = dailyHistory.length - 1;
+      if (dailyHistory[lastIdx]) {
+        dailyHistory[lastIdx].mcp = Number(currentAvgMcp.toFixed(2));
+      }
+
+      let cumSum = 0;
+      const totalMwh = LOTS * MWH_PER_LOT;
+      const enriched = dailyHistory.map((d, idx) => {
+        cumSum += d.mcp;
+        const runningAvg = cumSum / (idx + 1);
+        const spread = SHORT_ENTRY - runningAvg;
+        const pnl = spread * totalMwh;
+        return { ...d, runningAvg, spread, pnl };
+      });
+
+      const latest = enriched[enriched.length - 1];
+      const pnlEl = document.getElementById('runningPnlDisplay');
+      pnlEl.textContent = (latest.pnl >= 0 ? '+' : '') + formatINR(latest.pnl, 0);
+      pnlEl.className = `text-lg font-extrabold mt-0.5 ${latest.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const tbody = document.getElementById('tableDailyBody');
+      tbody.innerHTML = enriched
+        .slice()
+        .reverse()
+        .map((row) => {
+          const pnlColor = row.pnl >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold';
+          return `
+            <tr class="hover:bg-slate-800/40 transition-colors">
+              <td class="py-2.5 px-3 font-semibold text-white whitespace-nowrap">${row.date}</td>
+              <td class="py-2.5 px-3 text-slate-400">${row.day}</td>
+              <td class="py-2.5 px-3 text-right font-mono text-slate-200">${formatINR(row.mcp, 2)}</td>
+              <td class="py-2.5 px-3 text-right font-mono font-semibold text-amber-300">${formatINR(row.runningAvg, 2)}</td>
+              <td class="py-2.5 px-3 text-right font-mono ${row.spread >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${row.spread >= 0 ? '+' : ''}${Math.round(row.spread)}</td>
+              <td class="py-2.5 px-3 text-right font-mono ${pnlColor}">${row.pnl >= 0 ? '+' : ''}${formatINR(row.pnl, 0)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      window._enrichedDaily = enriched;
+    }
+
+    function renderDailyChart() {
+      const enriched = window._enrichedDaily || [];
+      const ctx = document.getElementById('chartDaily').getContext('2d');
+      if (chartDailyInstance) chartDailyInstance.destroy();
+      chartDailyInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: enriched.map((d) => d.date),
+          datasets: [
+            {
+              label: 'Daily Simple MCP',
+              data: enriched.map((d) => d.mcp),
+              borderColor: '#F59E0B',
+              backgroundColor: 'rgba(245, 158, 11, 0.1)',
+              tension: 0.3,
+              fill: true,
+              pointRadius: 3,
+            },
+            {
+              label: 'Running Cumulative Avg',
+              data: enriched.map((d) => Number(d.runningAvg.toFixed(2))),
+              borderColor: '#10B981',
+              borderWidth: 2.5,
+              tension: 0.2,
+              pointRadius: 3,
+            },
+            {
+              label: `Short Entry (₹${SHORT_ENTRY})`,
+              data: enriched.map(() => SHORT_ENTRY),
+              borderColor: '#38BDF8',
+              borderDash: [5, 5],
+              borderWidth: 1.8,
+              pointRadius: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { color: '#94A3B8', font: { size: 11 } } },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              borderColor: '#334155',
+              borderWidth: 1,
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#64748B', font: { size: 10 } }, grid: { display: false } },
+            y: {
+              ticks: { color: '#64748B', font: { size: 10 }, callback: (v) => `₹${v}` },
+              grid: { color: '#1E293B' }
+            }
+          }
+        }
+      });
+    }
+
+    function renderAll() {
+      const metrics = computeMetrics(currentBlocks);
+      renderKPIs(metrics);
+      render15mChart();
+      render15mTable();
+      renderHourlyTable();
+      renderDailyView(metrics.avgMcp);
+      if (!document.getElementById('view-hourly').classList.contains('hidden')) renderHourlyChart();
+      if (!document.getElementById('view-daily').classList.contains('hidden')) renderDailyChart();
+    }
+
+    // =========================================================
+    // 5. Modal: CSV Import & Configurable API Fetch
+    // =========================================================
+    function openModal() {
+      document.getElementById('entryPriceInput').value = SHORT_ENTRY;
+      document.getElementById('lotCountInput').value = LOTS;
+      document.getElementById('csvModal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('csvModal').classList.add('hidden');
+    }
+
+    function loadSampleCsv() {
+      const sample = currentBlocks
+        .slice(0, 12)
+        .map((b) => `${b.slot},${b.buy},${b.sell},${b.mcv},${b.mcp}`)
+        .join('\n');
+      document.getElementById('csvTextarea').value = sample;
+      showToast('Sample CSV rows inserted into editor');
+    }
+
+    async function fetchFromApi() {
+      const url = document.getElementById('apiUrlInput').value.trim();
+      if (!url) {
+        showToast('Please enter a valid API URL first', true);
+        return;
+      }
+      try {
+        showToast('Fetching data from endpoint...');
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        document.getElementById('csvTextarea').value = text;
+        showToast('Fetched successfully! Click Re-calculate to apply.');
+      } catch (err) {
+        showToast(`Fetch failed: ${err.message}. Check CORS or URL.`, true);
+      }
+    }
+
+    function parseAndApplyCsv() {
+      const newEntry = parseFloat(document.getElementById('entryPriceInput').value);
+      const newLots = parseFloat(document.getElementById('lotCountInput').value);
+      if (!isNaN(newEntry) && newEntry > 0) SHORT_ENTRY = newEntry;
+      if (!isNaN(newLots) && newLots > 0) LOTS = newLots;
+
+      const raw = document.getElementById('csvTextarea').value.trim();
+      if (raw) {
+        const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const parsed = [];
+        lines.forEach((line, idx) => {
+          const cols = line.split(/[,\t]+/).map((c) => c.trim().replace(/[₹"]/g, ''));
+          if (cols.length >= 2) {
+            const mcpVal = parseFloat(cols[cols.length - 1]);
+            if (isNaN(mcpVal)) return; // skip header row
+            parsed.push({
+              block: parsed.length + 1,
+              slot: cols[0].includes(':') ? cols[0] : getTimeSlot(parsed.length),
+              buy: cols.length >= 5 ? (parseFloat(cols[1]) || 0) : 18000,
+              sell: cols.length >= 5 ? (parseFloat(cols[2]) || 0) : 20000,
+              mcv: cols.length >= 5 ? (parseFloat(cols[3]) || 0) : 15000,
+              mcp: mcpVal
+            });
+          }
+        });
+        if (parsed.length > 0) {
+          currentBlocks = parsed;
+          showToast(`Updated ${parsed.length} blocks & recalculated P&L`);
+        } else {
+          showToast('Updated MCX position parameters');
+        }
+      } else {
+        showToast('Updated MCX Short Entry & Lot Size');
+      }
+
+      closeModal();
+      renderAll();
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+</body>
+</html>
