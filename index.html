@@ -1069,6 +1069,41 @@
 
     // Initialize on load
     window.addEventListener('DOMContentLoaded', renderAll);
+  // --- Auto-load daily data.json committed by GitHub Actions ---
+async function loadLatestIEX() {
+  try {
+    const res = await fetch(`./data.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return; // data.json not created yet — keep built-in fallback data
+    const data = await res.json();
+
+    // Update page subtitle / timestamp badge if present
+    const statusEl = document.getElementById("last-updated") || document.querySelector("[data-status]");
+    if (statusEl && data.updated_at_ist) {
+      statusEl.textContent = `Updated: ${data.updated_at_ist} (${data.delivery_date})`;
+    }
+
+    // If your dashboard exposes a global render/update function, feed it the 96 blocks
+    if (Array.isArray(data.blocks) && data.blocks.length > 0) {
+      const mcpArray = data.blocks.map(b => b.mcp);
+      if (typeof window.updateDashboardWithData === "function") {
+        window.updateDashboardWithData(mcpArray, data.delivery_date, data.history);
+      } else if (typeof renderDashboard === "function") {
+        renderDashboard(mcpArray, data.delivery_date);
+      } else {
+        // Expose globally so the console or existing buttons can inspect it
+        window.LIVE_IEX_DATA = data;
+      }
+    }
+
+    console.log(
+      `[IEX DAM Pulse] Loaded ${data.delivery_date} | Simple Avg: ₹${data.simple_avg_mcp}/MWh | Cap Blocks: ${data.cap_blocks} | Solar Floor: ₹${data.solar_floor_avg}/MWh`
+    );
+  } catch (err) {
+    console.warn("[IEX DAM Pulse] Could not load data.json, using built-in data.", err);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadLatestIEX);
   </script>
 </body>
 </html>
